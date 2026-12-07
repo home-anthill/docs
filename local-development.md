@@ -30,6 +30,10 @@ If you want to use also the optional `thermostat-mcp9600-simulator` to test and 
 On macOS, install it via [Homebrew](https://formulae.brew.sh/formula/mosquitto) with `brew install mosquitto`.
 
 
+### Install `mongosh` CLI
+
+On macOS, install it via [Homebrew](https://formulae.brew.sh/formula/mosquitto) with `brew install mongosh`.
+
 
 ## 1. Install Go
 
@@ -462,6 +466,8 @@ The script can start the OAuth2 login for you. Before opening the browser, it ch
 
 After regenerating the profile API token and creating the home/rooms, the script asks for confirmation before registering sample devices.
 
+Before login, the initial confirmation also authorizes cleanup of all documents in `sensors.sensors`, `controllers.controllers`, and the `api-server` collections `homes`, `rooms`, `refresh_tokens`, `app_login_codes`, and `devices`. Deleting homes also removes their embedded rooms. Profiles are preserved with empty `homes` and `devices` arrays; collections and indexes are retained. Existing refresh tokens are removed, so other sessions will need to log in again. Cleanup runs before browser login to preserve the new session, and a cleanup failure stops the script before seeding.
+
 ATTENTION: this script regenerates the profile API token. If you followed this guide in order, that is not a problem, because the API token is still unknown at this point.
 
 ```bash
@@ -563,7 +569,7 @@ mqtt_password: "DevicePassword1!"
 ```
 
 
-## 16. Run the Android app on a virtual device (still under development)
+## 16. Run the Android app on a virtual device
 
 
 1. Import the `app` repository in Android Studio.

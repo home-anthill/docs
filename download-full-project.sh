@@ -21,6 +21,7 @@ git clone https://github.com/home-anthill/alarm-notifier.git
 git clone https://github.com/home-anthill/sharded-mongodb-compose.git
 git clone https://github.com/home-anthill/app.git
 git clone https://github.com/home-anthill/mqtt-communication-checker.git
+git clone https://github.com/home-anthill/PCBs.git kicad
 
 # always from the `home-anthill` folder created above:
 # create a folder where you can put your custom configuration

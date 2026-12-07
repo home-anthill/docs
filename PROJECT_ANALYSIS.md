@@ -1,6 +1,6 @@
 # Home-Anthill Project Analysis
 
-Last scanned from `docs/` on 2026-06-06 across all sibling folders under `..`.
+Updated on 2026-10-23 by read-only source inspection followed by documentation and ESP32-S3 build-target updates. No application builds, integration tests, or hardware verification were performed during this review. This is a source snapshot, not a certification of every feature.
 
 ## Project Overview
 
@@ -11,7 +11,6 @@ Last scanned from `docs/` on 2026-06-06 across all sibling folders under `..`.
 | Folder | Role | Main stack |
 |---|---|---|
 | `.agents` | Local assistant workflow notes | Markdown |
-| `.claude` | Local assistant settings | JSON |
 | `.github` | Organization profile repository | Markdown, Git metadata |
 | `admission` | Device/sensor registration gateway | Go 1.26.3, Gin, gRPC client, MongoDB |
 | `api-devices` | Device registration and command publishing service | Go 1.26.3, gRPC, MongoDB, MQTT |
@@ -21,14 +20,14 @@ Last scanned from `docs/` on 2026-06-06 across all sibling folders under `..`.
 | `deployer` | Kubernetes deployment chart | Helm, Gateway API, Cilium, RabbitMQ Operator |
 | `docs` | Architecture and setup documentation | Markdown, diagrams, Bruno collection |
 | `esp32-configurator` | Firmware secret/header generator | Python 3.12, Poetry, Jinja2, Pydantic, YAML |
-| `firmwares` | ESP32 firmware variants | Arduino/C++ |
+| `firmwares` | Ten ESP32-S3 device firmwares and a separate MCP9600 simulator | Arduino/C++, ESP-IDF for simulator |
 | `gui` | Web dashboard | TypeScript, React 19.2, Vite 8.0, Nx 22.6, Redux Toolkit Query, Mantine 9 |
 | `k8s-config-reloader` | Sidecar that reloads processes on config file changes | Go 1.26.3, fsnotify, gopsutil |
 | `mosquitto` | MQTT broker image entrypoint and examples | Go 1.26.3, Docker, Mosquitto |
 | `mqtt-communication-checker` | Local end-to-end MQTT verification CLI | Python 3.12, Poetry, paho-mqtt, PyMongo, Redis |
 | `alarm-api` | Online-state REST API and FCM token storage | Rust 2024, Rocket, Redis |
 | `alarm-notifier` | Offline-device detector and FCM notifier | Rust 2024, Rocket, Redis, Firebase Cloud Messaging |
-| `alarm-receiver` | MQTT presence receiver | Rust 2024, Rocket health endpoint, MQTT, Redis, MongoDB |
+| `alarm-receiver` | Signed MQTT presence and generic alarm receiver | Rust 2024, Rocket health endpoint, MQTT, Redis, MongoDB |
 | `private-config` | Local deployment override and secret values | YAML, intentionally not analyzed in detail |
 | `producer` | MQTT to RabbitMQ bridge | Rust 2024, Tokio, paho-mqtt, lapin |
 | `rabbitmq-local` | Local RabbitMQ definitions/config | JSON, RabbitMQ config |
@@ -137,10 +136,16 @@ The registration path creates/updates controller metadata through `api-devices` 
 | `sensors/{deviceUuid}/motion` | ESP32 to producer | Motion readings |
 | `sensors/{deviceUuid}/airquality` | ESP32 to producer | Air quality enum readings |
 | `sensors/{deviceUuid}/airpressure` | ESP32 to producer | Air pressure readings |
+| `sensors/{deviceUuid}/temperature-status` | ESP32-S3 to producer | MCP9601 status codes 0–5 |
+| `sensors/{deviceUuid}/pm1`, `/pm25`, `/pm4`, `/pm10` | ESP32-S3 to producer | Fractional particulate readings |
+| `sensors/{deviceUuid}/voc-index`, `/nox-index` | ESP32-S3 to producer | Gas-index readings; registered identities retain camelCase |
+| `sensors/{deviceUuid}/{altitude,co2,ph,level,iaq,voc,eco2,mode}` | ESP32-S3 to producer | Additional supported sensor suffixes (brace notation abbreviates separate topics) |
 | `sensors/{deviceUuid}/online` | ESP32 to producer | Online sensor feature readings |
 | `online/{deviceUuid}/features/{featureUuid}` | ESP32 to alarm-receiver | Dedicated presence updates |
 | `alarms/{deviceUuid}/features/{featureUuid}/motion` | ESP32 to alarm-receiver | Motion alarm (`value=1`) |
 | `alarms/{deviceUuid}/features/{featureUuid}/thermostat-mode-error` | ESP32 to alarm-receiver | Thermostat mode fault (`value=-1`) |
+| `alarms/{deviceUuid}/features/{featureUuid}/level` | ESP32-S3 to alarm-receiver | Water threshold reached (`value=1`) |
+| `alarms/{deviceUuid}/features/{featureUuid}/temperature-status` | ESP32-S3 to alarm-receiver | Nonzero MCP9601 status |
 | `devices/{deviceUuid}/values` | api-devices to ESP32 | Controller command array |
 | `clients/{clientId}/status` | MQTT clients to broker | Last-will status topic configured by MQTT clients |
 
@@ -148,9 +153,11 @@ The registration path creates/updates controller metadata through `api-devices` 
 
 Supported sensor features scanned in source and local checker:
 
-- Float/decimal: `temperature`, `humidity`, `light`, `airpressure`
-- Integer/enum: `motion`, `airquality`
-- Boolean/status: `online`
+- Float storage: `temperature`, `humidity`, `light`, `airpressure`, `altitude`, `co2`, `ph`, `iaq`, `voc`, `eco2`, `pm1`, `pm25`, `pm4`, `pm10`, `vocIndex`, `noxIndex`, and `mode`. Thermostat mode is discrete (-1, 0, 1, 2), despite float storage.
+- Integer storage: `motion`, `airquality`, `level`, `temperatureStatus`, and `online`. Online uses boolean MQTT payloads and integer persistence.
+- MQTT suffixes `temperature-status`, `voc-index`, and `nox-index` map to registered/signed identities `temperatureStatus`, `vocIndex`, and `noxIndex`. Other sensor suffixes match registered names.
+- `temperatureStatus` codes 0–5 travel through ordinary sensor values. Both clients hide code 0 and display fault states; nonzero status alarms use the separate alarm path.
+- Public API sensor values currently use Go `float32`, while ingestion and sensor retrieval use `f64`. Precision across that conversion should be covered by acceptance tests.
 
 Controller command features scanned in the local checker:
 
@@ -238,8 +245,10 @@ JWT-protected routes:
 
 | Method | Path | Purpose |
 |---|---|---|
+| `POST` | `/online/bulk` | Read up to 100 device/feature pairs; report missing entries individually |
 | `GET` | `/online/:deviceUuid/features/:featureUuid` | Get online state |
 | `DELETE` | `/online/:deviceUuid/features/:featureUuid` | Delete online state |
+| `DELETE` | `/alarms/:deviceUuid/features/:featureUuid` | Delete feature alarm preferences and pending events/index entries; retain history |
 | `POST` | `/fcmtoken` | Initialize/store FCM token |
 | `PUT` | `/alarms/:deviceUuid/features/:featureUuid/notifications` | Update per-feature alarm notification silence flag |
 | `PUT` | `/api-token` | Update API token references in Redis |
@@ -387,24 +396,50 @@ Build config:
 
 ## Firmware And Device Types
 
-Firmware variants present:
+ESP32-S3 is the only supported board family. Arduino targets use `esp32:esp32:esp32s3`; the `esp32` package namespace is retained because it identifies the Espressif Arduino core.
 
-- `ac-beko`: Beko air-conditioner controller, IR handling, MQTT, registration, storage, Wi-Fi.
-- `ac-lg`: LG air-conditioner controller, IR handling, MQTT, registration, storage, Wi-Fi.
-- `airquality-motion`: Air quality plus motion sensor.
-- `barometer`: Air pressure sensor.
-- `dht-light`: Temperature/humidity plus light sensor.
-- `thermostat`: Controller, display, temperature sensor, MQTT, registration, storage, Wi-Fi.
+| Firmware | Registered features |
+|---|---|
+| `lux-temp-hum` | temperature, humidity, light, online |
+| `motion` | motion, online |
+| `airquality-airpressure` | co2, airpressure, altitude, iaq, voc, eco2, online |
+| `pm` | pm1, pm25, pm4, pm10, temperature, humidity, vocIndex, noxIndex, online |
+| `ph` | ph, online |
+| `water-level` | level, online |
+| `thermocouple-mcp9601` | temperature, temperatureStatus, online |
+| `ac-beko` | on, setpoint, mode, fanSpeed, online |
+| `ac-lg` | on, setpoint, mode, fanSpeed, online |
+| `thermostat` | setpoint, tolerance, temperature, mode, online |
 
-Each firmware folder has source files plus tests. Shared patterns include:
+All ten Arduino firmwares appear in `build-all.sh` and `.github/workflows/run-build.yml`, and each has a host-test CMake project. Local Arduino builds and CI target ESP32-S3 only. Presence in the build/test definitions does not establish that those checks passed for this snapshot or that hardware behavior was verified.
 
-- Wi-Fi handling.
-- Registration with backend.
-- MQTT publishing/handling.
-- Local storage of identifiers/secrets.
-- Signed payload generation expected by backend services.
+The thermostat is offline-first. Its complete configuration commands include both setpoint and tolerance. Heating/cooling compile-time variants, cooling-rise checks, sensor failure handling, and external output-bias requirements are detailed in its README and host-test definitions. Preserve those specializations when changing copied infrastructure modules.
 
-`esp32-configurator` generates ESP32 header files from YAML using Jinja2 templates, including `templates/secrets.h`.
+`thermostat-mcp9600-simulator` is a separate ESP-IDF ESP32-S3 bench tool. It neither registers with the platform nor needs generated secrets. The separate `simulator-build` CI job uses `espressif/esp-idf-ci-action@v1` with ESP-IDF v5.5.4 and target `esp32s3`. This checks compilation independently of Arduino builds; hardware I2C behavior still requires bench testing. Adding the job does not establish that a remote CI run has passed.
+
+`esp32-configurator` renders one shared `templates/secrets.h` for all models. GPIOs and hardware options remain in each firmware's `config.h`.
+
+## Consistency Follow-ups
+
+### Expected profile token rotation procedure
+
+The profile token is also the firmware HMAC signing key. For example, a device flashed with token A continues signing with A after a user regenerates the profile token to B. Backend sensor/controller credentials then expect B, so messages signed with A fail verification. Regenerating `secrets.h` and reflashing all affected devices is the expected procedure, not an implementation gap.
+
+The MongoDB credential transaction commits before the alarm-api `PUT /api-token` migration. Failure in the later migration can therefore return an error after credentials have changed. This partial-failure recovery concern is separate from the expected requirement to reflash devices.
+
+### Device deletion and alarms
+
+Device cleanup removes sensor/controller records, each feature’s alarm state, and online presence before deleting the main device references. The alarm-api `DELETE /alarms/{deviceUuid}/features/{featureUuid}` endpoint removes DB 3 silence preferences, matching pending-event hashes, and their pending-index entries. Missing records are successful; downstream errors preserve the main references for retry. Notification history remains unchanged. An FCM send already in progress is not cancelled.
+
+### Shared feature contract and acceptance checks
+
+Feature names, numeric types, MQTT aliases, units, ranges, status codes, and alarm eligibility are repeated across firmware, services, checker, and clients. A small versioned feature catalog could drive conformance tests and documentation without requiring a shared runtime library.
+
+Prioritize acceptance tests that register every firmware's actual feature definitions, publish signed fractional telemetry and topic aliases, retrieve values through api-server, exercise both clients' status rendering, and cover replay rejection, alarm silence, token rotation, and deletion retries after partial failure. Existing unit and integration tests remain useful; they do not substitute for executed cross-service checks.
+
+### Documentation ownership
+
+Root and service-specific `AGENTS.md` files provide agent instructions; `.agents/workflows/init.md` must use those files. The central hardware installation guide is scheduled for a separate update. Until then, consult the per-firmware README wiring/configuration tables and do not infer current wiring from old central examples. Historical names in changelogs describe earlier releases and should not be mistaken for current device support.
 
 ## Documentation Assets
 

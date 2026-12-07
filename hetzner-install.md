@@ -17,7 +17,7 @@ Move them to `~/.ssh`.
 - Ubuntu 26.04 LTS
 - Kubernetes v1.36.2+k3s1
 - [gateway-api 1.6.1](https://github.com/kubernetes-sigs/gateway-api)
-- [Cilium 'latest stable'](https://github.com/cilium/cilium) — CNI, NetworkPolicy enforcement, kube-proxy replacement, and L2 LoadBalancer IP announcements (replaces MetalLB)
+- [Cilium 'latest stable'](https://github.com/cilium/cilium) — CNI, NetworkPolicy enforcement, kube-proxy replacement, and L2 LoadBalancer IP announcements
 - [rabbitmq/cluster-operator 'latest stable'](https://github.com/rabbitmq/cluster-operator)
 - [rabbitmq/messaging-topology-operator 'latest stable'](https://github.com/rabbitmq/messaging-topology-operator)
 
@@ -193,7 +193,7 @@ You should see `local-path`. If it is not present, install the k3s local-path pr
 ## Install Cilium CNI
 
 Cilium replaces Flannel as the CNI. It provides pod networking, `NetworkPolicy` enforcement,
-kube-proxy replacement via eBPF, **and L2 LoadBalancer IP announcements**, replacing MetalLB
+kube-proxy replacement via eBPF, **and L2 LoadBalancer IP announcements**
 entirely. Because Cilium owns both the eBPF datapath and the IP announcement, in-cluster pods
 can reach LoadBalancer IPs without hairpin NAT issues, which fixes cert-manager ACME self-checks.
 
@@ -209,7 +209,7 @@ rm /tmp/cilium.tar.gz
 
 # Deploy Cilium with:
 #   kubeProxyReplacement=true  - Cilium handles all service routing via eBPF (no kube-proxy)
-#   l2announcements.enabled    - Cilium announces LoadBalancer IPs via ARP (replaces MetalLB)
+#   l2announcements.enabled    - Cilium announces LoadBalancer IPs via ARP 
 #   externalIPs.enabled        - required for L2 announcements to work
 cilium install \
   --set ipam.mode=kubernetes \

@@ -14,10 +14,11 @@ There are 3 types of firmwares. I chose this categorization:
 - `sensors`: ESP32 to read physical phenomena like temperature, humidity, and air quality.
 - `hybrid`: ESP32 to both control something and read physical phenomena like temperature, humidity, and air quality.
 
-At the moment, the only supported `controllers` are those to control either `Beko air conditioner (Remote type: RG52A9/BGEF)` or `LG air conditioner (Remote type: AKB74955603)`,
+At the moment, the only supported Air Conditioner `controllers` are those to control either `Beko air conditioner (Remote type: RG52A9/BGEF)` or `LG air conditioner (Remote type: AKB74955603)`,
 but you can modify the firmware by changing the protocol to control your specific model, if supported by [`crankyoldgit/IRremoteESP8266`](https://github.com/crankyoldgit/IRremoteESP8266).
 
 `Sensors` can read temperature, humidity, light (lux), air quality, motion, and air pressure.
+`Hybrid` mix sensors and controllers, for instance a thermostat.
 Feel free to extend this project to match your requirements.
 
 **Please check the `Firmwares compatibility` section below to verify the compatibility with ESP32**.
@@ -87,27 +88,20 @@ Before continuing, you should verify that everything works correctly, for exampl
 
 Supported firmwares:
 - controllers:
-  - **ac-beko**: `ESP32 DevKit-C (ESP32-WROOM-32)`, `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
-  - **ac-lg**: `ESP32 DevKit-C (ESP32-WROOM-32)`, `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
+  - **ac-beko**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
+  - **ac-lg**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
 - sensors:
-  - **airquality-motion**: `ESP32 DevKit-C (ESP32-WROOM-32)`, `ESP32 S2 DevKit-C (ESP32-S2-SOLO)`, `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
-  - **barometer**: `ESP32 DevKit-C (ESP32-WROOM-32)`, `ESP32 S2 DevKit-C (ESP32-S2-SOLO)`, `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
-  - **dht-light**: `ESP32 DevKit-C (ESP32-WROOM-32)`, `ESP32 S2 DevKit-C (ESP32-S2-SOLO)`, `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
+  - **airquality-airpressure**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
+  - **lux-temp-hum**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
+  - **motion**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
+  - **ph**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
+  - **water-level**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
 - hybrid:
-  - **thermostat**: `ESP32 DevKit-C (ESP32-WROOM-32)`, `ESP32 S2 DevKit-C (ESP32-S2-SOLO)`, `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
+  - **thermostat**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
 
-As you can see, air conditioner controllers do not work with `ESP32 S2 DevKit-C (ESP32-S2-SOLO)` because of [this issue](https://github.com/crankyoldgit/IRremoteESP8266/issues/1922).
+All device firmwares support ESP32-S3 only.
 
 To configure and flash firmwares, follow this guide [firmwares-install.md](firmwares-install.md).
-
-<br/>
-<br/>
-
-## :sparkling_heart: A big thank you to :sparkling_heart:
-
-##### the authors of the main icon of this project:
-
-- <a href="https://www.freepik.com/free-vector/underground-ant-nest-with-red-ants_18582279.htm">Image by brgfx</a> from <a href="https://www.freepik.com/" title="Freepik">Freepik</a>
 
 <br/>
 <br/>

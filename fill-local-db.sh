@@ -25,7 +25,8 @@ usage() {
   echo "Examples:"
   echo "  $0"
   echo
-  echo "The script opens the app OAuth2 login in your browser,"
+  echo "The script clears local seed data while preserving profiles,"
+  echo "then opens the app OAuth2 login in your browser,"
   echo "waits for the issued app login code in MongoDB, exchanges it for a JWT,"
   echo "and continues without manual JWT or cookie input."
   echo
@@ -128,14 +129,49 @@ preflight_checks() {
 explain_and_confirm_login() {
   echo "Required local home-anthill services are reachable."
   echo "This script will now:"
-  echo "1. Open the app OAuth2 login in your browser at $LOGIN_SERVER."
-  echo "2. Wait for the one-time app login code in MongoDB."
-  echo "3. Exchange that code for a JWT."
+  echo "1. Delete ALL sensors, controllers, homes, rooms, refresh_tokens, app_login_codes and devices."
+  echo "   MongoDB: $MONGODB_URL (databases: api-server, sensors, controllers)."
+  echo "   Keep profiles, clearing their homes and devices arrays. Existing refresh tokens will stop working."
+  echo "2. Open the app OAuth2 login in your browser at $LOGIN_SERVER."
+  echo "3. Wait for the one-time app login code in MongoDB and exchange it for a JWT."
   echo "4. Regenerate and print your cleartext profile apiToken."
   echo "5. Create a sample home with rooms."
   echo "6. Ask again before registering and assigning sample devices."
   echo
-  confirm_or_exit "Continue and open the browser login?"
+  confirm_or_exit "Delete existing local data and continue with browser login?"
+}
+
+cleanup_local_db() {
+  echo "Cleaning existing local data..."
+
+  # Delete documents rather than dropping collections, preserving service indexes.
+  # Run before OAuth so the new login code and refresh token survive cleanup.
+  if ! mongosh --quiet "${MONGODB_URL%/}/api-server" --eval '
+    const apiDb = db.getSiblingDB("api-server");
+    for (const [database, collection] of [
+      ["sensors", "sensors"],
+      ["controllers", "controllers"],
+      ["api-server", "homes"],
+      ["api-server", "rooms"],
+      ["api-server", "refresh_tokens"],
+      ["api-server", "app_login_codes"],
+      ["api-server", "devices"]
+    ]) {
+      const result = db.getSiblingDB(database).getCollection(collection).deleteMany({});
+      if (!result.acknowledged) throw new Error("Cleanup not acknowledged: " + database + "." + collection);
+      print(database + "." + collection + ": deleted " + result.deletedCount);
+    }
+    // Rooms are embedded in homes; also clear any legacy rooms collection above.
+    const result = apiDb.getCollection("profiles").updateMany(
+      {}, { $set: { homes: [], devices: [], modifiedAt: new Date() } }
+    );
+    if (!result.acknowledged) throw new Error("Profile cleanup not acknowledged");
+    print("Profiles preserved: " + result.matchedCount + "; homes and devices arrays cleared.");
+  '; then
+    echo "Local database cleanup failed; stopping before login and seeding." >&2
+    return 1
+  fi
+  echo
 }
 
 base64url() {
@@ -276,6 +312,7 @@ fi
 
 preflight_checks
 explain_and_confirm_login
+cleanup_local_db
 login_with_browser
 
 echo "Regenerating profile apiToken..."
@@ -350,11 +387,12 @@ register_device() {
   local features="$3"
   local response
   local device_id
+  local http_status
 
   echo "Registering $model..."
 
   response=$(
-    json_curl -X POST "$ADMISSION_SERVER/admission/register" \
+    json_curl -w '\n%{http_code}' -X POST "$ADMISSION_SERVER/admission/register" \
       -d '{
         "mac": "'"$mac"'",
         "manufacturer": "ks89",
@@ -363,6 +401,17 @@ register_device() {
         "features": '"$features"'
       }'
   )
+
+  http_status="${response##*$'\n'}"
+  response="${response%$'\n'*}"
+  case "$http_status" in
+    2??|409) ;;
+    *)
+      echo "Registration failed for $model ($mac): HTTP $http_status" >&2
+      echo "$response" >&2
+      exit 1
+      ;;
+  esac
 
   device_id=$(echo "$response" | extract_id)
 
@@ -383,47 +432,94 @@ register_device() {
   DEVICE_MODELS+=("$model")
 }
 
-register_device "AA:99:77:22:12:AA" "dht-light" '[
-  { "type": "sensor", "name": "temperature", "enable": true, "order": 1, "unit": "\u00b0C", "spec": { "format": "float", "min": -40, "max": 80, "step": 0.05 } },
-  { "type": "sensor", "name": "humidity", "enable": true, "order": 2, "unit": "%", "spec": { "format": "float", "min": 0, "max": 100, "step": 2.5 } },
-  { "type": "sensor", "name": "light", "enable": true, "order": 3, "unit": "lux", "spec": { "format": "int", "min": 0, "max": 40000, "step": 1 } },
-  { "type": "sensor", "name": "online", "enable": true, "order": 4, "unit": "-", "spec": { "format": "bool" } }
+# Match each networked firmware's buildFeatures() definition.
+# thermostat-mcp9600-simulator is a local I2C test device; it does not register.
+
+register_device "AA:99:77:22:12:AA" "lux-temp-hum" '[
+  { "type": "sensor", "name": "temperature", "enable": true, "order": 1, "unit": "\u00b0C", "spec": { "format": "float", "min": -40, "max": 125, "step": 0.01 } },
+  { "type": "sensor", "name": "humidity", "enable": true, "order": 2, "unit": "%", "spec": { "format": "float", "min": 0, "max": 100, "step": 0.01 } },
+  { "type": "sensor", "name": "light", "enable": true, "order": 3, "unit": "lux", "spec": { "format": "int", "min": 0, "max": 88000, "step": 1 } },
+  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 4, "unit": "-", "spec": { "format": "bool" } }
 ]'
 
-register_device "BB:99:77:22:12:04" "airquality-motion" '[
+register_device "BB:99:77:22:12:04" "motion" '[
   { "type": "sensor", "name": "motion", "enable": true, "order": 1, "unit": "-", "spec": { "format": "bool" } },
-  { "type": "sensor", "name": "airquality", "enable": true, "order": 2, "unit": "-", "spec": { "format": "int", "min": 0, "max": 3, "step": 1 } },
-  { "type": "sensor", "name": "online", "enable": true, "order": 3, "unit": "-", "spec": { "format": "bool" } }
+  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 2, "unit": "-", "spec": { "format": "bool" } }
 ]'
 
-register_device "CC:99:77:22:12:05" "barometer" '[
-  { "type": "sensor", "name": "airpressure", "enable": true, "order": 1, "unit": "hPa", "spec": { "format": "float", "min": 300, "max": 1200, "step": 0.0002 } },
-  { "type": "sensor", "name": "temperature", "enable": true, "order": 2, "unit": "\u00b0C", "spec": { "format": "float", "min": -40, "max": 85, "step": 0.5 } },
-  { "type": "sensor", "name": "online", "enable": true, "order": 3, "unit": "-", "spec": { "format": "bool" } }
+register_device "CC:99:77:22:12:05" "airquality-airpressure" '[
+  { "type": "sensor", "name": "co2", "enable": true, "order": 1, "unit": "ppm", "spec": { "format": "int", "min": 0, "max": 40000, "step": 1 } },
+  { "type": "sensor", "name": "airpressure", "enable": true, "order": 2, "unit": "hPa", "spec": { "format": "float", "min": 300, "max": 1100, "step": 0.01 } },
+  { "type": "sensor", "name": "altitude", "enable": true, "order": 3, "unit": "m", "spec": { "format": "float", "min": -1000, "max": 10000, "step": 0.5 } },
+  { "type": "sensor", "name": "iaq", "enable": true, "order": 4, "unit": "IAQ", "spec": { "format": "float", "min": 0, "max": 500, "step": 1 } },
+  { "type": "sensor", "name": "voc", "enable": true, "order": 5, "unit": "ppm", "spec": { "format": "float", "min": 0, "max": 1000, "step": 0.001 } },
+  { "type": "sensor", "name": "eco2", "enable": true, "order": 6, "unit": "ppm", "spec": { "format": "float", "min": 0, "max": 40000, "step": 1 } },
+  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 7, "unit": "-", "spec": { "format": "bool" } }
+]'
+
+register_device "DD:99:77:22:12:06" "ph" '[
+  { "type": "sensor", "name": "ph", "enable": true, "order": 1, "unit": "pH", "spec": { "format": "float", "min": 0, "max": 14, "step": 0.01 } },
+  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 2, "unit": "-", "spec": { "format": "bool" } }
+]'
+
+register_device "11:99:77:22:12:07" "water-level" '[
+  { "type": "sensor", "name": "level", "enable": true, "order": 1, "unit": "-", "spec": { "format": "bool" } },
+  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 2, "unit": "-", "spec": { "format": "bool" } }
 ]'
 
 register_device "EE:02:55:99:99:01" "ac-lg" '[
   { "type": "controller", "name": "on", "enable": true, "order": 1, "unit": "-", "spec": { "format": "bool" } },
-  { "type": "controller", "name": "setpoint", "enable": true, "order": 2, "unit": "\u00b0C", "spec": { "format": "float", "min": 16, "max": 30, "step": 1 } },
-  { "type": "controller", "name": "mode", "enable": true, "order": 3, "unit": "-", "spec": { "format": "list", "list": [ { "value": 0, "text": "Cool" }, { "value": 1, "text": "Dry" }, { "value": 2, "text": "Fan" }, { "value": 3, "text": "Auto" }, { "value": 5, "text": "Heat" } ] } },
-  { "type": "controller", "name": "fanSpeed", "enable": true, "order": 4, "unit": "-", "spec": { "format": "list", "list": [ { "value": 10, "text": "Max" }, { "value": 2, "text": "Med" }, { "value": 3, "text": "Min" }, { "value": 4, "text": "Auto" } ] } },
-  { "type": "sensor", "name": "online", "enable": true, "order": 5, "unit": "-", "spec": { "format": "bool" } }
+  { "type": "controller", "name": "setpoint", "enable": true, "order": 2, "unit": "\u00b0C", "spec": { "format": "int", "min": 16, "max": 30, "step": 1 } },
+  { "type": "controller", "name": "mode", "enable": true, "order": 3, "unit": "-", "spec": { "format": "list", "list": [ { "value": 0, "text": "Cool" }, { "value": 1, "text": "Dry" }, { "value": 2, "text": "Fan" }, { "value": 3, "text": "Auto" }, { "value": 4, "text": "Heat" } ] } },
+  { "type": "controller", "name": "fanSpeed", "enable": true, "order": 4, "unit": "-", "spec": { "format": "list", "list": [ { "value": 10, "text": "Max" }, { "value": 2, "text": "Med" }, { "value": 0, "text": "Min" }, { "value": 5, "text": "Auto" } ] } },
+  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 5, "unit": "-", "spec": { "format": "bool" } }
 ]'
 
 register_device "FF:02:55:99:99:02" "ac-beko" '[
   { "type": "controller", "name": "on", "enable": true, "order": 1, "unit": "-", "spec": { "format": "bool" } },
-  { "type": "controller", "name": "setpoint", "enable": true, "order": 2, "unit": "\u00b0C", "spec": { "format": "float", "min": 17, "max": 30, "step": 1 } },
-  { "type": "controller", "name": "mode", "enable": true, "order": 3, "unit": "-", "spec": { "format": "list", "list": [ { "value": 0, "text": "Cool" }, { "value": 1, "text": "Dry" }, { "value": 2, "text": "Auto" }, { "value": 3, "text": "Heat" }, { "value": 5, "text": "Fan" } ] } },
-  { "type": "controller", "name": "fanSpeed", "enable": true, "order": 4, "unit": "-", "spec": { "format": "list", "list": [ { "value": 10, "text": "Auto0" }, { "value": 1, "text": "Max" }, { "value": 2, "text": "Med" }, { "value": 0, "text": "Min" }, { "value": 5, "text": "Auto" } ] } },
-  { "type": "sensor", "name": "online", "enable": true, "order": 5, "unit": "-", "spec": { "format": "bool" } }
+  { "type": "controller", "name": "setpoint", "enable": true, "order": 2, "unit": "\u00b0C", "spec": { "format": "int", "min": 17, "max": 30, "step": 1 } },
+  { "type": "controller", "name": "mode", "enable": true, "order": 3, "unit": "-", "spec": { "format": "list", "list": [ { "value": 0, "text": "Cool" }, { "value": 1, "text": "Dry" }, { "value": 2, "text": "Auto" }, { "value": 3, "text": "Heat" }, { "value": 4, "text": "Fan" } ] } },
+  { "type": "controller", "name": "fanSpeed", "enable": true, "order": 4, "unit": "-", "spec": { "format": "list", "list": [ { "value": 0, "text": "Auto0" }, { "value": 1, "text": "Max" }, { "value": 2, "text": "Med" }, { "value": 4, "text": "Min" }, { "value": 5, "text": "Auto" } ] } },
+  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 5, "unit": "-", "spec": { "format": "bool" } }
 ]'
 
 register_device "00:90:33:77:22:03" "thermostat" '[
-  { "type": "controller", "name": "setpoint", "enable": true, "order": 1, "unit": "\u00b0C", "spec": { "format": "float", "min": 10, "max": 30, "step": 0.5 } },
+  { "type": "controller", "name": "setpoint", "enable": true, "order": 1, "unit": "\u00b0C", "spec": { "format": "float", "min": 10, "max": 35, "step": 0.5 } },
   { "type": "controller", "name": "tolerance", "enable": true, "order": 2, "unit": "\u00b0C", "spec": { "format": "float", "min": 0, "max": 10, "step": 0.5 } },
   { "type": "sensor", "name": "temperature", "enable": true, "order": 3, "unit": "\u00b0C", "spec": { "format": "float", "min": -40, "max": 200, "step": 0.01 } },
-  { "type": "sensor", "name": "mode", "enable": true, "order": 4, "unit": "-", "spec": { "format": "int", "min": -1, "max": 2, "step": 1 } },
-  { "type": "sensor", "name": "online", "enable": true, "order": 5, "unit": "-", "spec": { "format": "bool" } }
+  { "type": "sensor", "name": "mode", "enable": true, "order": 4, "unit": "-", "spec": { "format": "float", "min": -1.0, "max": 2.0, "step": 1.0 } },
+  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 5, "unit": "-", "spec": { "format": "bool" } }
+]'
+
+register_device "22:99:77:22:12:08" "pm" '[
+  {"type": "sensor", "name": "pm1", "enable": true, "order": 1, "unit": "\u00b5g/m\u00b3", "spec": {"format": "float", "min": 0, "max": 6000, "step": 0.1}},
+  {"type": "sensor", "name": "pm25", "enable": true, "order": 2, "unit": "\u00b5g/m\u00b3", "spec": {"format": "float", "min": 0, "max": 6000, "step": 0.1}},
+  {"type": "sensor", "name": "pm4", "enable": true, "order": 3, "unit": "\u00b5g/m\u00b3", "spec": {"format": "float", "min": 0, "max": 6000, "step": 0.1}},
+  {"type": "sensor", "name": "pm10", "enable": true, "order": 4, "unit": "\u00b5g/m\u00b3", "spec": {"format": "float", "min": 0, "max": 6000, "step": 0.1}},
+  {"type": "sensor", "name": "temperature", "enable": true, "order": 5, "unit": "\u00b0C", "spec": {"format": "float", "min": -40, "max": 80, "step": 0.005}},
+  {"type": "sensor", "name": "humidity", "enable": true, "order": 6, "unit": "%", "spec": {"format": "float", "min": 0, "max": 100, "step": 0.01}},
+  {"type": "sensor", "name": "vocIndex", "enable": true, "order": 7, "unit": "-", "spec": {"format": "float", "min": 1, "max": 500, "step": 0.1}},
+  {"type": "sensor", "name": "noxIndex", "enable": true, "order": 8, "unit": "-", "spec": {"format": "float", "min": 1, "max": 500, "step": 0.1}},
+  {"type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 9, "unit": "-", "spec": {"format": "bool"}}
+]'
+
+register_device "33:99:77:22:12:09" "thermocouple-mcp9601" '[
+  {"type": "sensor", "name": "temperature", "enable": true, "order": 1, "unit": "\u00b0C", "spec": {"format": "float", "min": -200, "max": 1372, "step": 0.0625}},
+  {"type": "sensor", "name": "temperatureStatus", "enable": true, "order": 2, "unit": "-", "spec": {"format": "int", "min": 0, "max": 5, "step": 1}},
+  {"type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 3, "unit": "-", "spec": {"format": "bool"}}
+]'
+
+# Virtual devices for checking repeated feature names
+register_device "02:99:77:22:12:10" "three-temperature-demo" '[
+  { "type": "sensor", "name": "temperature", "channel": "ambient", "displayName": "Ambient", "enable": true, "order": 1, "unit": "\u00b0C", "spec": { "format": "float", "min": -20, "max": 60, "step": 0.1 } },
+  { "type": "sensor", "name": "temperature", "channel": "hotSide", "displayName": "HotSide", "enable": true, "order": 2, "unit": "\u00b0C", "spec": { "format": "float", "min": 0, "max": 125, "step": 0.1 } },
+  { "type": "sensor", "name": "temperature", "channel": "coldSide", "displayName": "ColdSide", "enable": true, "order": 3, "unit": "\u00b0C", "spec": { "format": "float", "min": -40, "max": 40, "step": 0.1 } },
+  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 4, "unit": "-", "spec": { "format": "bool" } }
+]'
+
+register_device "02:99:77:22:12:11" "dual-switch-demo" '[
+  { "type": "controller", "name": "on", "channel": "switchOne", "displayName": "SwitchOne", "enable": true, "order": 1, "unit": "-", "spec": { "format": "bool" } },
+  { "type": "controller", "name": "on", "channel": "switchTwo", "displayName": "SwitchTwo", "enable": true, "order": 2, "unit": "-", "spec": { "format": "bool" } }
 ]'
 
 UNASSIGNED_INDEX=$((RANDOM % ${#DEVICE_IDS[@]}))
