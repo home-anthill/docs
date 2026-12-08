@@ -475,14 +475,6 @@ register_device "EE:02:55:99:99:01" "ac-lg" '[
   { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 5, "unit": "-", "spec": { "format": "bool" } }
 ]'
 
-register_device "FF:02:55:99:99:02" "ac-beko" '[
-  { "type": "controller", "name": "on", "enable": true, "order": 1, "unit": "-", "spec": { "format": "bool" } },
-  { "type": "controller", "name": "setpoint", "enable": true, "order": 2, "unit": "\u00b0C", "spec": { "format": "int", "min": 17, "max": 30, "step": 1 } },
-  { "type": "controller", "name": "mode", "enable": true, "order": 3, "unit": "-", "spec": { "format": "list", "list": [ { "value": 0, "text": "Cool" }, { "value": 1, "text": "Dry" }, { "value": 2, "text": "Auto" }, { "value": 3, "text": "Heat" }, { "value": 4, "text": "Fan" } ] } },
-  { "type": "controller", "name": "fanSpeed", "enable": true, "order": 4, "unit": "-", "spec": { "format": "list", "list": [ { "value": 0, "text": "Auto0" }, { "value": 1, "text": "Max" }, { "value": 2, "text": "Med" }, { "value": 4, "text": "Min" }, { "value": 5, "text": "Auto" } ] } },
-  { "type": "sensor", "name": "online", "channel": "online", "enable": true, "order": 5, "unit": "-", "spec": { "format": "bool" } }
-]'
-
 register_device "00:90:33:77:22:03" "thermostat" '[
   { "type": "controller", "name": "setpoint", "enable": true, "order": 1, "unit": "\u00b0C", "spec": { "format": "float", "min": 10, "max": 35, "step": 0.5 } },
   { "type": "controller", "name": "tolerance", "enable": true, "order": 2, "unit": "\u00b0C", "spec": { "format": "float", "min": 0, "max": 10, "step": 0.5 } },

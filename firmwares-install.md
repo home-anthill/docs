@@ -25,7 +25,8 @@ and 4 `Resistor 200 Ohm 1/4 W` [HERE](https://www.amazon.it/ELEGOO-Resistenze-Re
 - 1 x `DHT22 AM2302 sensor` [HERE](https://www.amazon.it/AZDelivery-temperatura-circuito-Raspberry-gratuito/dp/B078SVZB1X/ref=sr_1_1_sspa?__mk_it_IT=%C3%85M%C3%85%C5%BD%C3%95%C3%91&crid=5C1HXGIU9M4H&keywords=dht22&qid=1670794113&sprefix=dht22%2Caps%2C90&sr=8-1-spons&sp_csd=d2lkZ2V0TmFtZT1zcF9hdGY&psc=1&smid=A1X7QLRQH87QA3)
 - 1 x  `Adafruit MCP9600 I2C Thermocouple Amplifier - K, J, T, N, S, E, B and R Type T` [HERE](https://www.adafruit.com/product/4101?srsltid=AfmBOop2GS--fyHQFLK_w9Hz3XF21xN-o0HnBQf9MVE9l1vp0C1ncZiX)
 - 1 x `Thermocouple K-Type` to connect to the `Adafruit MCP9600`
-
+- 1 x `Sensirion SEN65-SIN-T` [HERE](https://www.digikey.it/en/products/detail/sensirion-ag/SEN65-SIN-T/28376979)
+- 1 x `Sensirion SEN5X JUMPER 6-PIN JST GHR-06V-S CABLE SET` [HERE](https://www.digikey.it/en/products/detail/sensirion-ag/SEN5X-JUMPER-6-PIN-JST-GHR-06V-S-CABLE-SET/20507225)
 
 DHT + Light
 <br/>
@@ -37,12 +38,12 @@ Barometer
 <img src="https://raw.githubusercontent.com/home-anthill/docs/master/images/hardware/sensor-barometer.jpg" alt="barometer">
 <br/>
 
-Air quality + motion
+Motion
 <br/>
-<img src="https://raw.githubusercontent.com/home-anthill/docs/master/images/hardware/sensor-airquality-motion.jpg" alt="airquality and motion">
+<img src="https://raw.githubusercontent.com/home-anthill/docs/master/images/hardware/sensor-airquality-motion.jpg" alt="motion sensor hardware">
 <br/>
 
-Air Conditioner Beko or LG
+LG air conditioner
 <br/>
 <img src="https://raw.githubusercontent.com/home-anthill/docs/master/images/hardware/device-ac.jpg" alt="air conditioner">
 <br/>
@@ -76,26 +77,50 @@ You can change these inputs as needed and adjust the firmware accordingly.
 
 1. Configure [Arduino IDE 2.x](https://www.arduino.cc/en/software) to build and flash ESP32 firmware. You need the `esp32` board in `Board Manager`, as described in [the official tutorial](https://espressif-docs.readthedocs-hosted.com/projects/arduino-esp32/en/latest/installing.html).
 Then build and flash one of the official examples to verify that everything works correctly.
-These firmwares are known to build with the `esp32` board package from Espressif, version `3.3.7`.
+These firmwares are known to build with the `esp32` board package from Espressif, version `4.0.0`.
 
-2. In Arduino IDE, install these libraries from the `Library Manager` tab:
+2. In Arduino IDE, install these libraries from the `Library Manager` tab.
+
+Shared libraries and dependencies:
 - `ArduinoJson` by Benoit Blanchon (version `7.4.3`)
 - `PubSubClient` by Nick O'Leary (version `2.8`)
-- `TimeAlarms` by Michael Margolis (version `1.5`)
-- `Adafruit Unified Sensor` by Adafruit (version `1.1.15`)
-- `DHT sensor library` by Adafruit (version `1.4.6`)
-- `IRremoteESP8266` by David Conran, Sebastien Warin, Mark Szabo, Ken Shirriff (version `2.9.0`)
 - `Time` by Michael Margolis (version `1.6.1`) (not used directly, but it's an indirect dependency of `TimeAlarms`)
-- `Adafruit BMP280 library` by Adafruit (version `3.0.0`)
-- `ld2410` by Nick Reynolds (version `0.2.2`)
-- `Grove - Air quality sensor` by Seeed Studio (version `1.0.2`)
-- `Adafruit TSL2591 Library` by Adafruit (version `1.4.5`)
+- `TimeAlarms` by Michael Margolis (version `1.5`)
+- `Adafruit SSD1306` by Adafruit (version `2.5.17`)
 - `Adafruit GFX Library` by Adafruit (version `1.12.6`)
-- `Adafruit SSD1306` by Adafruit (version `2.5.16`)
+- `Adafruit Unified Sensor` by Adafruit (version `1.1.15`)
 - `Adafruit BusIO` by Adafruit (version `1.17.4`)
+- `Sensirion Core` by Sensirion (version `0.7.3`)
+
+ac-lg:
+- `IRremoteESP8266` by David Conran, Sebastien Warin, Mark Szabo, Ken Shirriff (version `2.9.0`)
+
+airquality-airpressure:
+- `Sensirion I2C SCD4x` by Sensirion (version `1.1.0`)
+- `bsec2` by Bosch Sensortec (version `1.10.26`)
+- `BME68x Sensor library` by Bosch Sensortec (version `1.3.404`)
+
+lux-temp-hum:
+- `Adafruit TSL2591 Library` by Adafruit (version `1.4.5`)
+- `Sensirion I2C SHT45x` by Sensirion (version `1.1.2`)
+
+motion:
+- `ld2410` by Nick Reynolds (version `0.2.2`)
+
+pm:
+- `Sensirion I2C SEN65` by Sensirion (version `1.1.0`)
+
+ph:
+- `Adafruit ADS1X15` by Adafruit (version `2.6.2`)
+
+thermostat MCP9600 and thermocouple MCP9601:
 - `Adafruit MCP9600 Library` by Adafruit (version `2.0.4`)
 
+water-level:
+- no additional sensor library
+
 `HTTPClient` is provided by the ESP32 Arduino core, so do not install the older `HttpClient` library by Adrian McEwen for this project.
+
 
 3. Create a new `private-config/secrets.yaml` file.
 
@@ -121,8 +146,6 @@ mqtt_port: 1883
 mqtt_auth: true
 mqtt_username: "<YOUR MOSQUITTO USERNAME>"
 mqtt_password: "<YOUR MOSQUITTO PASSWORD>"
-
-oled_display: false
 ```
 
 For production:
@@ -149,8 +172,6 @@ mqtt_port: 8883
 mqtt_auth: true
 mqtt_username: "<YOUR MOSQUITTO USERNAME>"
 mqtt_password: "<YOUR MOSQUITTO PASSWORD>"
-
-oled_display: false
 ```
 
 4. Run the `esp32-configurator` Python script:
@@ -162,24 +183,62 @@ cd esp32-configurator
 poetry install
 
 # run these commands
-poetry run python -m src --model=dht-light --source=../private-config/secrets.yaml --destination=../firmwares/dht-light
-poetry run python -m src --model=airquality-motion --source=../private-config/secrets.yaml --destination=../firmwares/airquality-motion
-poetry run python -m src --model=barometer --source=../private-config/secrets.yaml --destination=../firmwares/barometer
+poetry run python -m src --model=ac-lg --source=../private-config/secrets.yaml --destination=../firmwares/ac-lg
+
+poetry run python -m src --model=airquality-airpressure --source=../private-config/secrets.yaml --destination=../firmwares/airquality-airpressure
+poetry run python -m src --model=lux-temp-hum --source=../private-config/secrets.yaml --destination=../firmwares/lux-temp-hum
+poetry run python -m src --model=motion --source=../private-config/secrets.yaml --destination=../firmwares/motion
+poetry run python -m src --model=ph --source=../private-config/secrets.yaml --destination=../firmwares/ph
+poetry run python -m src --model=water-level --source=../private-config/secrets.yaml --destination=../firmwares/water-level
 
 poetry run python -m src --model=thermostat --source=../private-config/secrets.yaml --destination=../firmwares/thermostat
-
-poetry run python -m src --model=ac-beko --source=../private-config/secrets.yaml --destination=../firmwares/ac-beko
-poetry run python -m src --model=ac-lg --source=../private-config/secrets.yaml --destination=../firmwares/ac-lg
 ```
+
 
 5. Build and flash the firmwares
 
-- Open `firmwares/ac-beko/ac-beko.ino` in Arduino IDE and flash the firmware.
-- Open `firmwares/ac-lg/ac-lg.ino` in Arduino IDE and flash the firmware.
-- Open `firmwares/dht-light/dht-light.ino` in Arduino IDE and flash the firmware.
-- Open `firmwares/airquality-motion/airquality-motion.ino` in Arduino IDE and flash the firmware.
-- Open `firmwares/barometer/barometer.ino` in Arduino IDE and flash the firmware.
-- Open `firmwares/thermostat/thermostat.ino` in Arduino IDE and flash the firmware.
+### with Arduino IDE: link the local firmware libraries
+
+Use a symbolic link so Arduino IDE builds the library directly from this
+checkout, without copying or installing a ZIP snapshot. The `ha::` namespace
+is used by the `HomeAnthillCore` and `HomeAnthillDisplay` libraries.
+
+Check **Settings/Preferences -> Sketchbook location** in Arduino IDE. Keep the
+existing sketchbook so its other installed libraries remain available. For the
+default macOS sketchbook, run these commands once **from the `firmwares`
+repository root**:
+
+```sh
+mkdir -p "$HOME/Documents/Arduino/libraries"
+ln -s "$PWD/libraries/HomeAnthillCore" \
+  "$HOME/Documents/Arduino/libraries/HomeAnthillCore"
+ln -s "$PWD/libraries/HomeAnthillDisplay" \
+  "$HOME/Documents/Arduino/libraries/HomeAnthillDisplay"
+```
+
+If Core is already linked, add only the Display link. Both libraries come from
+the firmware checkout. HomeAnthillDisplay requires Adafruit GFX Library 1.12.6,
+Adafruit SSD1306 2.5.17, and Adafruit BusIO 1.17.4 to build, even when
+`OLED_DISPLAY=false`; that setting disables display hardware operations.
+
+Adjust the destination if the sketchbook is elsewhere. If the destination
+already exists, inspect it before replacing it; do not overwrite an installed
+copy or an existing link blindly. The absolute source path keeps the link valid
+when building from another directory. If the checkout moves, recreate the link
+to its new location.
+
+Restart Arduino IDE, open the desired firmware's `.ino`:
+- `firmwares/ac-lg/ac-lg.ino`
+- `firmwares/airquality-airpressure/airquality-airpressure.ino`
+- `firmwares/lux-temp-hum/lux-temp-hum.ino`
+- `firmwares/motion/motion.ino`
+- `firmwares/ph/ph.ino`
+- `firmwares/water-level/water-level.ino`
+- `firmwares/thermostat/thermostat.ino`
+
+select **ESP32S3 Dev Module**, and use **Verify** or **Upload** as usual. 
+Every rebuild uses the current library source in the checkout; no copying or reinstallation is
+needed after edits. Keep the link as local machine setup, outside Git.
 
 
 6. (optional) Thermostat simulator with ESP-IDF

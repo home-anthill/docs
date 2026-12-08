@@ -407,11 +407,10 @@ ESP32-S3 is the only supported board family. Arduino targets use `esp32:esp32:es
 | `ph` | ph, online |
 | `water-level` | level, online |
 | `thermocouple-mcp9601` | temperature, temperatureStatus, online |
-| `ac-beko` | on, setpoint, mode, fanSpeed, online |
 | `ac-lg` | on, setpoint, mode, fanSpeed, online |
 | `thermostat` | setpoint, tolerance, temperature, mode, online |
 
-All ten Arduino firmwares appear in `build-all.sh` and `.github/workflows/run-build.yml`, and each has a host-test CMake project. Local Arduino builds and CI target ESP32-S3 only. Presence in the build/test definitions does not establish that those checks passed for this snapshot or that hardware behavior was verified.
+All nine Arduino firmwares appear in `build-all.sh` and `.github/workflows/run-build.yml`, and each has a host-test CMake project. Local Arduino builds and CI target ESP32-S3 only. Presence in the build/test definitions does not establish that those checks passed for this snapshot or that hardware behavior was verified.
 
 The thermostat is offline-first. Its complete configuration commands include both setpoint and tolerance. Heating/cooling compile-time variants, cooling-rise checks, sensor failure handling, and external output-bias requirements are detailed in its README and host-test definitions. Preserve those specializations when changing copied infrastructure modules.
 
@@ -448,7 +447,6 @@ Root and service-specific `AGENTS.md` files provide agent instructions; `.agents
 - `README.md`, local development, Hetzner install, and firmware install guides.
 - Architecture and workflow diagrams in Draw.io and PNG form.
 - Hardware images and ESP32 pinout images.
-- A Beko RG52A9/BGEF remote control PDF reference.
 - Logo/icon assets.
 - Bruno API collection.
 - Helper scripts such as `download-full-project.sh` and `fill-local-db.sh`.

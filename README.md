@@ -14,8 +14,7 @@ There are 3 types of firmwares. I chose this categorization:
 - `sensors`: ESP32 to read physical phenomena like temperature, humidity, and air quality.
 - `hybrid`: ESP32 to both control something and read physical phenomena like temperature, humidity, and air quality.
 
-At the moment, the only supported Air Conditioner `controllers` are those to control either `Beko air conditioner (Remote type: RG52A9/BGEF)` or `LG air conditioner (Remote type: AKB74955603)`,
-but you can modify the firmware by changing the protocol to control your specific model, if supported by [`crankyoldgit/IRremoteESP8266`](https://github.com/crankyoldgit/IRremoteESP8266).
+The `ac-lg` firmware controls LG air conditioners that use the `AKB74955603` remote. You can adapt the firmware for other protocols supported by [`crankyoldgit/IRremoteESP8266`](https://github.com/crankyoldgit/IRremoteESP8266).
 
 `Sensors` can read temperature, humidity, light (lux), air quality, motion, and air pressure.
 `Hybrid` mix sensors and controllers, for instance a thermostat.
@@ -88,7 +87,6 @@ Before continuing, you should verify that everything works correctly, for exampl
 
 Supported firmwares:
 - controllers:
-  - **ac-beko**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
   - **ac-lg**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
 - sensors:
   - **airquality-airpressure**: `ESP32 S3 DevKit-C (ESP32-S3-WROOM-1)`
